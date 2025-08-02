@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Atlas Cloud AI</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilo para a animação de carregamento */
+        .loading-dot {
+            animation: bounce 0.6s infinite alternate;
+        }
+        .loading-dot:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+        .loading-dot:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-5px); }
+        }
+
+        /* Estilo para o iframe de execução de código */
+        #codeExecutionIframe {
+            width: 100%;
+            height: 400px; /* Altura padrão para o iframe */
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans flex flex-col h-screen">
+
+    <!-- Cabeçalho do Chatbot -->
+    <header class="bg-gradient-to-r from-blue-500 to-purple-600 text-white p-4 shadow-md rounded-b-lg flex justify-between items-center">
+        <h1 class="text-2xl font-bold text-center flex-grow">Chatbot Atlas Cloud AI</h1>
+        <div class="flex space-x-2">
+            <button id="newConversationBtn" class="bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                Nova Conversa
+            </button>
+            <button id="configBtn" class="bg-purple-700 hover:bg-purple-800 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                Configurações
+            </button>
+        </div>
+    </header>
+
+    <!-- Área de Mensagens -->
+    <div id="messagesContainer" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Mensagens serão adicionadas aqui pelo JavaScript -->
+    </div>
+
+    <!-- Área de Entrada de Mensagens -->
+    <div class="p-4 bg-white border-t border-gray-200 shadow-lg rounded-t-lg">
+        <div class="flex items-center space-x-3">
+            <input
+                type="text"
+                id="messageInput"
+                class="flex-1 p-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-800"
+                placeholder="Digite sua mensagem..."
+            />
+            <button
+                id="sendMessageBtn"
+                class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg transform transition duration-300 ease-in-out"
+            >
+                Enviar
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Configurações (oculto por padrão) -->
+    <div id="configModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center hidden z-40">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Configurações do Chatbot</h2>
+            <div class="mb-4">
+                <label for="systemPromptInput" class="block text-gray-700 text-sm font-bold mb-2">
+                    System Prompt (Instruções para a IA):
+                </label>
+                <textarea
+                    id="systemPromptInput"
+                    class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline h-32 resize-none"
+                    placeholder="Ex: Você é um assistente de IA que responde de forma concisa e útil."
+                ></textarea>
+                <p class="text-xs text-gray-500 mt-1">Isso define o comportamento geral da IA.</p>
+            </div>
+            <div class="flex justify-end space-x-3">
+                <button id="saveConfigBtn" class="bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                    Salvar
+                </button>
+                <button id="closeConfigModalBtn" class="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Execução de Código HTML (oculto por padrão) -->
+    <div id="htmlExecutionModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-3xl w-full mx-4">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Execução de Código HTML</h2>
+            <iframe id="codeExecutionIframe" sandbox="allow-scripts allow-same-origin"></iframe>
+            <div class="flex justify-end mt-4">
+                <button id="closeHtmlExecutionModalBtn" class="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Constantes da API
+        const API_KEY = "apikey-7fb2b4bd5ac3458497d8b05177e72ea0";
+        const BASE_URL = "https://api.atlascloud.ai/v1";
+        const MODEL_ID = "moonshotai/Kimi-K2-Instruct";
+        const CHAT_ENDPOINT = `${BASE_URL}/chat/completions`; // Endpoint comum para APIs de chat
+
+        // Referências aos elementos do DOM
+        const messagesContainer = document.getElementById('messagesContainer');
+        const messageInput = document.getElementById('messageInput');
+        const sendMessageBtn = document.getElementById('sendMessageBtn');
+        const newConversationBtn = document.getElementById('newConversationBtn');
+        const configBtn = document.getElementById('configBtn');
+        const configModal = document.getElementById('configModal');
+        const systemPromptInput = document.getElementById('systemPromptInput');
+        const saveConfigBtn = document.getElementById('saveConfigBtn');
+        const closeConfigModalBtn = document.getElementById('closeConfigModalBtn');
+        const htmlExecutionModal = document.getElementById('htmlExecutionModal');
+        const codeExecutionIframe = document.getElementById('codeExecutionIframe');
+        const closeHtmlExecutionModalBtn = document.getElementById('closeHtmlExecutionModalBtn');
+
+        // Estado da aplicação
+        let messages = []; // Armazena o histórico da conversa
+        let isLoading = false; // Indica se uma resposta da IA está sendo carregada
+        let systemPrompt = localStorage.getItem('systemPrompt') || "Você é um assistente de IA amigável e útil."; // Carrega do localStorage ou define um padrão
+
+        // Função para carregar o system prompt inicial no campo do modal
+        document.addEventListener('DOMContentLoaded', () => {
+            systemPromptInput.value = systemPrompt;
+            // Adiciona a mensagem inicial do sistema ao carregar a página
+            addMessageToChat({ role: "system", content: "Olá! Eu sou um assistente de IA da Atlas Cloud AI. Como posso ajudar você hoje?" });
+        });
+
+        // Função para adicionar uma mensagem ao contêiner de mensagens
+        function addMessageToChat(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`;
+
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = `max-w-xs sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl p-3 rounded-xl shadow-md ${
+                message.role === 'user'
+                    ? 'bg-blue-500 text-white rounded-br-none'
+                    : 'bg-white text-gray-800 rounded-bl-none'
+            }`;
+
+            // Limpa o conteúdo existente para reconstruir com texto e código
+            bubbleDiv.innerHTML = '';
+
+            // Regex para encontrar blocos de código markdown (```linguagem\ncódigo\n```)
+            const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
+            let match;
+            let lastIndex = 0;
+
+            while ((match = codeBlockRegex.exec(message.content)) !== null) {
+                // Adiciona texto antes do bloco de código atual
+                if (match.index > lastIndex) {
+                    const textBefore = message.content.substring(lastIndex, match.index);
+                    const p = document.createElement('p');
+                    p.textContent = textBefore;
+                    p.className = "text-sm sm:text-base mb-2"; // Estilo para texto normal
+                    bubbleDiv.appendChild(p);
+                }
+
+                // Adiciona o bloco de código
+                const codeContent = match[2].trim();
+                const language = match[1] ? match[1].toLowerCase() : ''; // Captura a linguagem (ex: html, python)
+
+                const pre = document.createElement('pre');
+                pre.className = "bg-gray-800 text-white p-3 rounded-md overflow-x-auto my-2 text-sm font-mono";
+                const code = document.createElement('code');
+                code.textContent = codeContent;
+                pre.appendChild(code);
+                bubbleDiv.appendChild(pre);
+
+                // Adiciona botão de execução para código HTML
+                if (language === 'html' || (language === '' && codeContent.includes('<html') || codeContent.includes('<body') || codeContent.includes('<div'))) {
+                    const executeBtn = document.createElement('button');
+                    executeBtn.textContent = 'Executar HTML';
+                    executeBtn.className = 'mt-2 ml-auto block bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-1 px-3 rounded-full shadow-md transition duration-300 ease-in-out';
+                    executeBtn.onclick = () => openHtmlExecutionModal(codeContent);
+                    bubbleDiv.appendChild(executeBtn);
+                }
+
+                lastIndex = codeBlockRegex.lastIndex;
+            }
+
+            // Adiciona qualquer texto restante após o último bloco de código
+            if (lastIndex < message.content.length) {
+                const textAfter = message.content.substring(lastIndex);
+                const p = document.createElement('p');
+                p.textContent = textAfter;
+                p.className = "text-sm sm:text-base"; // Estilo para texto normal
+                bubbleDiv.appendChild(p);
+            }
+
+            // Se nenhuma correspondência de código foi encontrada, adicione o conteúdo inteiro como um parágrafo
+            if (bubbleDiv.innerHTML === '') {
+                const p = document.createElement('p');
+                p.textContent = message.content;
+                p.className = "text-sm sm:text-base";
+                bubbleDiv.appendChild(p);
+            }
+
+            messageDiv.appendChild(bubbleDiv);
+            messagesContainer.appendChild(messageDiv);
+            scrollToBottom(); // Rola para o final após adicionar a mensagem
+        }
+
+        // Função para rolar para o final do contêiner de mensagens
+        function scrollToBottom() {
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Função para exibir/ocultar o indicador de carregamento
+        function showLoadingIndicator(show) {
+            if (show) {
+                const loadingDiv = document.createElement('div');
+                loadingDiv.id = 'loadingIndicator';
+                loadingDiv.className = 'flex justify-start';
+                loadingDiv.innerHTML = `
+                    <div class="bg-white text-gray-800 p-3 rounded-xl rounded-bl-none shadow-md">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-2 h-2 bg-gray-400 rounded-full loading-dot"></div>
+                            <div class="w-2 h-2 bg-gray-400 rounded-full loading-dot"></div>
+                            <div class="w-2 h-2 bg-gray-400 rounded-full loading-dot"></div>
+                        </div>
+                    </div>
+                `;
+                messagesContainer.appendChild(loadingDiv);
+                scrollToBottom();
+            } else {
+                const loadingDiv = document.getElementById('loadingIndicator');
+                if (loadingDiv) {
+                    loadingDiv.remove();
+                }
+            }
+        }
+
+        // Função para enviar uma mensagem para a API
+        async function sendMessage() {
+            const userInput = messageInput.value.trim();
+            if (userInput === '' || isLoading) return;
+
+            // Adiciona a mensagem do usuário ao histórico e exibe
+            messages.push({ role: "user", content: userInput });
+            addMessageToChat({ role: "user", content: userInput });
+            messageInput.value = ''; // Limpa o campo de entrada
+            isLoading = true;
+            sendMessageBtn.disabled = true;
+            messageInput.disabled = true;
+            showLoadingIndicator(true);
+
+            // Prepara o payload para a requisição da API
+            // Inclui o system prompt e o histórico de mensagens
+            const payloadMessages = [{ role: "system", content: systemPrompt }];
+            // Adiciona mensagens do histórico, garantindo que não exceda um limite razoável para o contexto
+            // Por exemplo, as últimas 20 mensagens para manter o tópico da discussão
+            // O limite exato pode depender do modelo da API e do custo por token.
+            const recentMessages = messages.slice(Math.max(0, messages.length - 20));
+            payloadMessages.push(...recentMessages);
+
+            const payload = {
+                model: MODEL_ID,
+                messages: payloadMessages
+            };
+
+            const headers = {
+                "Authorization": `Bearer ${API_KEY}`,
+                "Content-Type": "application/json"
+            };
+
+            try {
+                const response = await fetch(CHAT_ENDPOINT, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(`Erro da API: ${response.status} - ${errorData.message || response.statusText}`);
+                }
+
+                const data = await response.json();
+
+                const aiResponseContent = data.choices && data.choices.length > 0
+                    ? data.choices[0].message.content
+                    : "Desculpe, não recebi uma resposta válida da IA.";
+
+                // Adiciona a resposta da IA ao histórico e exibe
+                messages.push({ role: "assistant", content: aiResponseContent });
+                addMessageToChat({ role: "assistant", content: aiResponseContent });
+
+            } catch (error) {
+                console.error("Erro ao enviar mensagem:", error);
+                // Adiciona uma mensagem de erro ao chat para o usuário
+                addMessageToChat({ role: "assistant", content: `Ocorreu um erro: ${error.message}. Por favor, tente novamente.` });
+            } finally {
+                isLoading = false;
+                sendMessageBtn.disabled = false;
+                messageInput.disabled = false;
+                showLoadingIndicator(false);
+            }
+        }
+
+        // Event Listeners
+        sendMessageBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Botão Nova Conversa
+        newConversationBtn.addEventListener('click', () => {
+            messages = []; // Limpa o histórico de mensagens
+            messagesContainer.innerHTML = ''; // Limpa o display
+            addMessageToChat({ role: "system", content: "Olá! Eu sou um assistente de IA da Atlas Cloud AI. Como posso ajudar você hoje?" });
+            messageInput.value = '';
+            showCustomModal("Conversa Iniciada!", "O histórico foi limpo e você pode começar uma nova conversa.");
+        });
+
+        // Botão Configurações
+        configBtn.addEventListener('click', () => {
+            systemPromptInput.value = systemPrompt; // Carrega o prompt atual no modal
+            configModal.classList.remove('hidden'); // Exibe o modal
+        });
+
+        // Botão Salvar Configurações
+        saveConfigBtn.addEventListener('click', () => {
+            systemPrompt = systemPromptInput.value.trim();
+            localStorage.setItem('systemPrompt', systemPrompt); // Salva no localStorage
+            showCustomModal("Configurações Salvas!", "O System Prompt foi atualizado com sucesso.");
+            configModal.classList.add('hidden'); // Oculta o modal
+        });
+
+        // Botão Fechar Configurações
+        closeConfigModalBtn.addEventListener('click', () => {
+            configModal.classList.add('hidden'); // Oculta o modal
+        });
+
+        // --- Funções para Modal de Execução de Código HTML ---
+        function openHtmlExecutionModal(htmlContent) {
+            htmlExecutionModal.classList.remove('hidden');
+            // Limpa o iframe antes de carregar novo conteúdo
+            codeExecutionIframe.srcdoc = '';
+            // Escreve o HTML no iframe. O sandbox="allow-scripts" é crucial para scripts funcionarem.
+            const iframeDoc = codeExecutionIframe.contentWindow.document;
+            iframeDoc.open();
+            iframeDoc.write(htmlContent);
+            iframeDoc.close();
+        }
+
+        closeHtmlExecutionModalBtn.addEventListener('click', () => {
+            htmlExecutionModal.classList.add('hidden');
+            // Opcional: Limpar o conteúdo do iframe ao fechar para liberar recursos
+            codeExecutionIframe.srcdoc = '';
+        });
+        // --- Fim das Funções para Modal de Execução de Código HTML ---
+
+        // --- Funções para Modal Customizado (Substitui alert()) ---
+        function showCustomModal(title, message) {
+            const existingModal = document.getElementById('customAlertModal');
+            if (existingModal) existingModal.remove(); // Remove modal anterior se existir
+
+            const modalHtml = `
+                <div id="customAlertModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50">
+                    <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full mx-4">
+                        <h3 class="text-lg font-bold mb-3 text-gray-800">${title}</h3>
+                        <p class="text-gray-700 mb-4">${message}</p>
+                        <div class="flex justify-end">
+                            <button id="closeCustomModalBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-full shadow-md transition duration-300 ease-in-out">
+                                OK
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+            document.getElementById('closeCustomModalBtn').addEventListener('click', () => {
+                document.getElementById('customAlertModal').remove();
+            });
+        }
+        // --- Fim das Funções para Modal Customizado ---
+
+    </script>
+</body>
+</html>
+
